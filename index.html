@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Menyu</title>
+  <style>
+    body{font-family:Arial, sans-serif;margin:0;background:#0f0f10;color:#fff}
+    .top{position:sticky;top:0;background:#121214;padding:12px 14px;border-bottom:1px solid #222}
+    .search{width:100%;padding:10px;border-radius:12px;border:1px solid #333;background:#0f0f10;color:#fff}
+    .wrap{padding:14px 14px 92px}
+    .card{background:#141418;border:1px solid #222;border-radius:16px;padding:12px;margin-bottom:10px;display:flex;gap:10px;align-items:center}
+    .img{width:64px;height:64px;border-radius:14px;background:#222;flex:0 0 64px}
+    .info{flex:1}
+    .name{font-weight:700}
+    .price{opacity:.85;margin-top:4px}
+    .qty{display:flex;align-items:center;gap:8px}
+    .btn{width:34px;height:34px;border-radius:12px;border:1px solid #333;background:#0f0f10;color:#fff;font-size:18px}
+    .bottom{position:fixed;left:0;right:0;bottom:0;background:#121214;border-top:1px solid #222;display:flex;justify-content:space-around;padding:10px 0}
+    .tab{color:#fff;opacity:.9;text-align:center;font-size:12px}
+    .badge{display:inline-block;min-width:18px;padding:2px 6px;border-radius:999px;background:#2b6cff;color:#fff;font-size:12px;margin-left:6px}
+    .cartBox{position:fixed;left:0;right:0;bottom:56px;background:#141418;border-top:1px solid #222;padding:12px 14px;display:none}
+    .send{width:100%;padding:12px;border-radius:14px;border:none;background:#2b6cff;color:#fff;font-weight:700}
+  </style>
+</head>
+<body>
+
+<div class="top">
+  <input id="q" class="search" placeholder="🔎 Qidirish..." />
+</div>
+
+<div class="wrap" id="list"></div>
+
+<div class="cartBox" id="cartBox">
+  <div id="cartText" style="margin-bottom:10px;"></div>
+  <button class="send" id="sendBtn">🧾 Buyurtmani yuborish</button>
+</div>
+
+<div class="bottom">
+  <div class="tab">🍔 Menyu</div>
+  <div class="tab" id="cartTab">🛒 Savat <span class="badge" id="cartCount">0</span></div>
+</div>
+
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+  // Demo items
+  const items = [
+    { id: 1, name: "Lavash", price: 32000 },
+    { id: 2, name: "Burger", price: 28000 },
+    { id: 3, name: "Pizza",  price: 55000 },
+    { id: 4, name: "Cola 0.5", price: 9000 },
+  ];
+
+  const cart = new Map(); // id -> qty
+  const tg = window.Telegram?.WebApp;
+  if (tg) tg.expand();
+
+  const listEl = document.getElementById("list");
+  const qEl = document.getElementById("q");
+  const cartCountEl = document.getElementById("cartCount");
+  const cartBox = document.getElementById("cartBox");
+  const cartText = document.getElementById("cartText");
+  const cartTab = document.getElementById("cartTab");
+  const sendBtn = document.getElementById("sendBtn");
+
+  function updateCartUI() {
+    let count = 0, total = 0;
+    const chosen = [];
+
+    for (const [id, qty] of cart.entries()) {
+      const it = items.find(x => x.id === id);
+      if (!it) continue;
+      count += qty;
+      total += it.price * qty;
+      chosen.push({ id, name: it.name, price: it.price, qty });
+    }
+
+    cartCountEl.textContent = count;
+
+    if (count === 0) {
+      cartText.textContent = "Savat bo‘sh 😅";
+    } else {
+      cartText.innerHTML = `
+        <div>🛒 Items: <b>${count}</b></div>
+        <div>💰 Jami: <b>${total.toLocaleString()} so'm</b></div>
+      `;
+    }
+
+    sendBtn.onclick = () => {
+      if (!tg) return alert("Telegram ichida ochish kerak.");
+      if (chosen.length === 0) return tg.showAlert("Savat bo‘sh!");
+      tg.sendData(JSON.stringify({ items: chosen, total })); // botga ketadi
+      tg.close();
+    };
+  }
+
+  function render() {
+    const q = qEl.value.trim().toLowerCase();
+    listEl.innerHTML = "";
+
+    items.filter(x => x.name.toLowerCase().includes(q)).forEach(x => {
+      const qty = cart.get(x.id) || 0;
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="img"></div>
+        <div class="info">
+          <div class="name">${x.name}</div>
+          <div class="price">${x.price.toLocaleString()} so'm</div>
+        </div>
+        <div class="qty">
+          <button class="btn" data-act="minus" data-id="${x.id}">-</button>
+          <div style="min-width:16px;text-align:center;">${qty}</div>
+          <button class="btn" data-act="plus" data-id="${x.id}">+</button>
+        </div>
+      `;
+      listEl.appendChild(card);
+    });
+
+    updateCartUI();
+  }
+
+  listEl.addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+
+    const id = Number(btn.dataset.id);
+    const act = btn.dataset.act;
+    const cur = cart.get(id) || 0;
+
+    if (act === "plus") cart.set(id, cur + 1);
+    if (act === "minus") {
+      const next = Math.max(0, cur - 1);
+      if (next === 0) cart.delete(id);
+      else cart.set(id, next);
+    }
+    render();
+  });
+
+  qEl.addEventListener("input", render);
+  cartTab.addEventListener("click", () => {
+    cartBox.style.display = (cartBox.style.display === "block") ? "none" : "block";
+  });
+
+  render();
+</script>
+</body>
+</html>
